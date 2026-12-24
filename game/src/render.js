@@ -245,7 +245,7 @@ function drawQuestRoute(ctx, S) {
       ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, -9); ctx.lineTo(-2, 0); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
-    if (dist > 210) {
+    if (dist > 500) {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 46;
       const label = `${S.questPlaceName ?? 'Quest'} · ${Math.round(dist / 6)} m`;
       ctx.font = '700 16px system-ui'; ctx.textAlign = 'center';

@@ -101,7 +101,7 @@ function stage(name) {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
     know(['plaza', 'harbor', 'beach', 'forest', 'market', 'farm', 'castle'], ['vista-beach', 'vista-castle']);
-    S.hero.x = 1244; S.hero.y = 972; S.jeep.x = 1374; S.jeep.y = 978; S.jeep.ang = -0.1;
+    S.hero.x = 1248; S.hero.y = 942; S.jeep.x = 1148; S.jeep.y = 906; S.jeep.ang = 0.06;
     S.heading = -0.35;
     S.cam.x = 1402; S.cam.y = 874; S.zoom = 0.82; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('⌂ Old Town Plaza discovered · 7/12 districts', 999);
