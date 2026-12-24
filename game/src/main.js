@@ -1,0 +1,240 @@
+// ARUNIKA ISLES — game loop, movement, vehicles, quests, shards,
+// townsfolk, traffic and input. Rendering lives in render.js, the
+// island itself in world.js.
+
+import { WORLD, PLACES, NPCS, CARS, SHARDS, QUESTS, place, onLand, islandDist } from './world.js';
+import { drawScene } from './render.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 1280, H = 720;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize); resize();
+
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+
+const S = {
+  w: W, h: H, t: 0, dayT: 0.32, zoom: 0.92, mapOpen: false, helpOpen: !shot,
+  cam: { x: 1300, y: 900 },
+  hero: { x: 1300, y: 1065, z: 0, vz: 0 },
+  jeep: { x: 1405, y: 1060, ang: -0.4 },
+  boat: { x: 1060, y: 1645, ang: 0.2 },
+  mode: 'foot', waypoint: null, quest: 0, shardsGot: 0,
+  questTarget: null, questCard: { title: '', text: '' },
+  toast: '', toastUntil: 0, nearNpc: null, clock: '09:41', finished: false,
+};
+const keys = new Set();
+let audio = null;
+function blip(freq = 660, dur = 0.09, type = 'sine') {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch { /* sound is a garnish, never a gate */ }
+}
+function toast(msg, secs = 3.2) { S.toast = msg; S.toastUntil = S.t + secs; }
+
+function setQuest(i) {
+  S.quest = i;
+  if (i >= QUESTS.length) {
+    S.finished = true; S.questTarget = null;
+    S.questCard = { title: '★ Islander of Arunika ★', text: `All 8 errands done · ${S.shardsGot}/24 shards · free-roam the island!` };
+    return;
+  }
+  const q = QUESTS[i], p = place(q.at);
+  S.questTarget = { x: p.x, y: p.y + 30 };
+  S.questCard = { title: `Quest ${i + 1}/8 — ${q.title}`, text: q.text };
+}
+setQuest(0);
+
+// Restore progress (never in screenshot scenes: those are staged states)
+if (!shot) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('arunika-isles') || 'null');
+    if (saved) {
+      S.shardsGot = saved.shardsGot || 0;
+      (saved.taken || []).forEach((i) => { if (SHARDS[i]) SHARDS[i].taken = true; });
+      setQuest(Math.min(saved.quest || 0, QUESTS.length));
+    }
+  } catch { /* fresh island */ }
+}
+function save() {
+  if (shot) return;
+  try {
+    localStorage.setItem('arunika-isles', JSON.stringify({
+      quest: S.quest, shardsGot: S.shardsGot,
+      taken: SHARDS.map((s, i) => (s.taken ? i : -1)).filter((i) => i >= 0),
+    }));
+  } catch { /* private mode */ }
+}
+
+// Staged screenshot states: real gameplay positions, quest steps and clocks.
+function stage(name) {
+  S.helpOpen = false;
+  if (name === 'cover') {
+    setQuest(2); S.shardsGot = 7;
+    SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
+    S.hero.x = 1242; S.hero.y = 1018; S.jeep.x = 1372; S.jeep.y = 1012; S.jeep.ang = -0.35;
+    S.cam.x = 1295; S.cam.y = 875; S.zoom = 0.8; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
+    toast('Old Town Plaza — Quest 3 of 8', 999);
+  } else if (name === 'harbor') {
+    setQuest(1); S.shardsGot = 3;
+    SHARDS.slice(0, 3).forEach((s) => (s.taken = true));
+    S.mode = 'jeep'; S.jeep.x = 1010; S.jeep.y = 1435; S.jeep.ang = 0.5;
+    S.hero.x = S.jeep.x; S.hero.y = S.jeep.y;
+    S.cam.x = 1055; S.cam.y = 1430; S.zoom = 0.8; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
+    toast('Driving the coastal road — E to hop out', 999);
+  } else if (name === 'volcano') {
+    setQuest(5); S.shardsGot = 14;
+    SHARDS.slice(0, 14).forEach((s) => (s.taken = true));
+    S.hero.x = 1895; S.hero.y = 625; S.jeep.x = 1795; S.jeep.y = 685; S.jeep.ang = 0.9;
+    S.cam.x = 1945; S.cam.y = 495; S.zoom = 0.74; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
+    toast('Volcano Shrine — Quest 6 of 8', 999);
+  } else if (name === 'map') {
+    setQuest(4); S.shardsGot = 11;
+    SHARDS.slice(0, 11).forEach((s) => (s.taken = true));
+    S.hero.x = 1620; S.hero.y = 950; S.mapOpen = true;
+    S.cam.x = 1620; S.cam.y = 950; S.zoom = 0.9; S.dayT = 0.38; S.t = 8.1; S.clock = '09:07';
+  }
+}
+if (shot) stage(shot);
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (k === 'm') { S.mapOpen = !S.mapOpen; blip(520); }
+  if (k === 'h') S.helpOpen = !S.helpOpen;
+  if (k === ' ' && S.mode === 'foot' && S.hero.z === 0) { S.hero.vz = 460; blip(380, 0.07); }
+  if (k === 'e') interact();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  S.zoom = Math.max(0.42, Math.min(1.7, S.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+}, { passive: false });
+canvas.addEventListener('pointerdown', (e) => {
+  if (S.helpOpen) { S.helpOpen = false; return; }
+  if (S.mapOpen) { S.mapOpen = false; return; }
+  const wx = S.cam.x + (e.clientX - W / 2) / S.zoom;
+  const wy = S.cam.y + (e.clientY - H / 2) / S.zoom;
+  S.waypoint = { x: wx, y: wy };
+  blip(740, 0.05);
+});
+
+function interact() {
+  if (S.mode !== 'foot') {
+    const v = S.mode === 'jeep' ? S.jeep : S.boat;
+    S.hero.x = v.x + 46; S.hero.y = v.y + 20;
+    if (S.mode === 'boat' && onLand(S.hero.x, S.hero.y) === false) { S.hero.x = v.x; S.hero.y = v.y - 52; }
+    toast(S.mode === 'jeep' ? 'Out of the jeep' : 'Ashore from the boat');
+    S.mode = 'foot'; blip(440); return;
+  }
+  if (Math.hypot(S.hero.x - S.jeep.x, S.hero.y - S.jeep.y) < 78) {
+    S.mode = 'jeep'; S.waypoint = null; toast('Driving the jeep — E to hop out'); blip(560); return;
+  }
+  if (Math.hypot(S.hero.x - S.boat.x, S.hero.y - S.boat.y) < 92) {
+    S.mode = 'boat'; S.waypoint = null; toast('Sailing — E to come ashore'); blip(600); return;
+  }
+  if (S.nearNpc) { toast(`${S.nearNpc.name}: \u201C${S.nearNpc.line}\u201D`, 4); blip(820, 0.06); }
+}
+
+function moveActor(dt) {
+  let dx = 0, dy = 0;
+  if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) dx += 1;
+  if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+  const actor = S.mode === 'jeep' ? S.jeep : S.mode === 'boat' ? S.boat : S.hero;
+  if ((dx || dy) && S.waypoint) S.waypoint = null;
+  if (!dx && !dy && S.waypoint) {
+    const wx = S.waypoint.x - actor.x, wy = S.waypoint.y - actor.y;
+    const dist = Math.hypot(wx, wy);
+    if (dist < 16) S.waypoint = null;
+    else { dx = wx / dist; dy = wy / dist; }
+  }
+  if (!dx && !dy) return;
+  const len = Math.hypot(dx, dy); dx /= len; dy /= len;
+  const sprint = keys.has('shift') ? 1.65 : 1;
+  const speed = (S.mode === 'jeep' ? 430 : S.mode === 'boat' ? 340 : 235) * sprint;
+  const nx = actor.x + dx * speed * dt, ny = actor.y + dy * speed * dt;
+  const ok = S.mode === 'boat'
+    ? islandDist(nx, ny) > 0.9 && nx > 60 && nx < WORLD.w - 60 && ny > 60 && ny < WORLD.h - 60
+    : onLand(nx, ny);
+  if (ok) { actor.x = nx; actor.y = ny; }
+  else if (onLand(nx, actor.y) && S.mode !== 'boat') actor.x = nx;
+  else if (onLand(actor.x, ny) && S.mode !== 'boat') actor.y = ny;
+  if (S.mode !== 'foot') {
+    actor.ang = Math.atan2(dy, dx);
+    S.hero.x = actor.x; S.hero.y = actor.y;
+  }
+}
+
+function update(dt) {
+  S.t += dt;
+  S.dayT = (S.dayT + dt / 300) % 1;
+  const mins = Math.floor(S.dayT * 24 * 60);
+  S.clock = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  if (!S.mapOpen && !S.helpOpen) moveActor(dt);
+  // jump physics
+  if (S.hero.z > 0 || S.hero.vz > 0) {
+    S.hero.z += S.hero.vz * dt; S.hero.vz -= 1500 * dt;
+    if (S.hero.z <= 0) { S.hero.z = 0; S.hero.vz = 0; }
+  }
+  // camera follows with a soft lag, clamped to the island view
+  S.cam.x += (S.hero.x - S.cam.x) * Math.min(1, dt * 4.5);
+  S.cam.y += (S.hero.y - S.cam.y) * Math.min(1, dt * 4.5);
+  // townsfolk wander
+  S.nearNpc = null;
+  for (const n of NPCS) {
+    n.wait -= dt;
+    if (n.wait <= 0) {
+      n.tx = n.hx + (Math.random() - 0.5) * 300;
+      n.ty = n.hy + (Math.random() - 0.5) * 200;
+      n.wait = 2.5 + Math.random() * 4;
+    }
+    const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy);
+    if (d > 8 && onLand(n.x + (dx / d) * 42 * dt, n.y + (dy / d) * 42 * dt)) {
+      n.x += (dx / d) * 42 * dt; n.y += (dy / d) * 42 * dt;
+    }
+    if (Math.hypot(n.x - S.hero.x, n.y - S.hero.y) < 130) S.nearNpc = n;
+  }
+  for (const c of CARS) c.t = (c.t + c.speed * c.dir * dt) % 1;
+  // shards
+  for (const s of SHARDS) {
+    if (!s.taken && Math.hypot(s.x - S.hero.x, s.y - S.hero.y) < 46) {
+      s.taken = true; S.shardsGot++;
+      toast(`★ Star shard ${S.shardsGot}/24`); blip(990, 0.12, 'triangle'); save();
+      if (S.finished) setQuest(QUESTS.length);
+    }
+  }
+  // quest arrival
+  if (S.questTarget && Math.hypot(S.questTarget.x - S.hero.x, S.questTarget.y - S.hero.y) < 86) {
+    const done = QUESTS[S.quest];
+    blip(784, 0.14, 'triangle'); setTimeout(() => blip(1047, 0.16, 'triangle'), 110);
+    setQuest(S.quest + 1); save();
+    toast(S.finished ? '★ All 8 errands done — Islander of Arunika! ★' : `✓ ${done.title} — next errand marked`, 4.5);
+  }
+  if (S.toast && S.t > S.toastUntil) S.toast = '';
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  S.w = W; S.h = H;
+  if (!shot) update(dt);
+  else { S.w = W; S.h = H; }
+  drawScene(ctx, S);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Test hook: lets the QC harness read state without touching the DOM.
+window.__arunika = S;
