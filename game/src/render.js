@@ -18,6 +18,22 @@ function hash2(x, y) {
   return n - Math.floor(n);
 }
 
+// A text sign half-clipped by the frame or half-hidden under a HUD
+// panel (or the Welcome card) reads as a defect, not depth — the same
+// rule place labels already follow. Signs draw only when their whole
+// board is inside the frame and clear of every panel.
+function signVisible(S, x0, y0, x1, y1) {
+  if (S.mapOpen) return true; // map backdrop is dimmed; leave it as-is
+  const sx0 = S.w / 2 + (x0 - S.cam.x) * S.zoom, sx1 = S.w / 2 + (x1 - S.cam.x) * S.zoom;
+  const sy0 = S.h / 2 + (y0 - S.cam.y) * S.zoom, sy1 = S.h / 2 + (y1 - S.cam.y) * S.zoom;
+  if (sx0 < 2 || sy0 < 2 || sx1 > S.w - 2 || sy1 > S.h - 2) return false;
+  const panels = S.helpOpen
+    ? [[S.w / 2 - 330, S.h / 2 - 216, 660, 432]]
+    : [[14, 14, 252, 94], [S.w / 2 - 238, 14, 476, 72], [S.w - 230, 8, 216, 162],
+       [14, S.h - 52, 404, 38], [S.w - 354, S.h - 52, 340, 38]];
+  return !panels.some(([px, py, pw, ph]) => sx1 > px && sx0 < px + pw && sy1 > py && sy0 < py + ph);
+}
+
 export function drawScene(ctx, S) {
   const { w, h, cam, zoom, t } = S;
   // Sea with a sunlit gradient
@@ -341,6 +357,7 @@ function drawProp(ctx, p, t, S) {
     ctx.beginPath(); ctx.moveTo(x - 12, y - 14); ctx.lineTo(x + 12, y - 14);
     ctx.moveTo(x - 12, y + 2); ctx.lineTo(x + 12, y + 2); ctx.stroke();
   } else if (p.kind === 'signpost') {
+    if (!signVisible(S, x - 31, y - 68, x + 34, y - 30)) return;
     ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 52); ctx.stroke();
     ctx.fillStyle = '#8a6a48';
@@ -677,7 +694,7 @@ function drawPlaceLabel(ctx, p, S) {
   // a half-readable label is worse than none.
   // Plaza and volcano labels sit lower so they clear the fountain basin
   // and the shrine gate instead of covering them.
-  const dy = p.id === 'plaza' ? 118 : p.id === 'volcano' ? 100 : 46;
+  const dy = p.id === 'plaza' ? 118 : p.id === 'volcano' ? 100 : p.id === 'observatory' ? 92 : 46;
   const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + dy - S.cam.y) * S.zoom;
   const hw = (tw / 2) * S.zoom, hh = 26 * S.zoom;
   if (sx - hw < 6 || sx + hw > S.w - 6 || sy < 6 || sy + hh > S.h - 6) return;
@@ -873,6 +890,7 @@ function drawLandmark(ctx, p, t, S) {
     for (let i = 0; i < 3; i++) {
       const k = ((t * 0.03 + i / 3) % 1);
       const cx = x - 210 + 240 * k, cy = y + 30 - 280 * k;
+      if (!signVisible(S, cx - 13, cy + 6, cx + 13, cy + 28)) continue;
       ctx.fillStyle = ['#d90429', '#4361ee', '#ffb703'][i];
       ctx.beginPath(); ctx.roundRect(cx - 13, cy + 6, 26, 22, 5); ctx.fill();
       ctx.fillStyle = '#bde0fe'; ctx.fillRect(cx - 9, cy + 10, 18, 9);
@@ -884,21 +902,23 @@ function drawLandmark(ctx, p, t, S) {
       ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, TAU); ctx.fill();
     }
   } else if (p.kind === 'observatory') {
-    ctx.fillStyle = '#e8e4da'; ctx.fillRect(x - 79, y - 95, 158, 126);
-    ctx.fillStyle = '#c9c2b2'; ctx.fillRect(x + 42, y - 95, 37, 126);
+    // Sits lower on its hill than the other landmarks so the dome and
+    // telescope clear the quest card when the volcano fills the frame.
+    ctx.fillStyle = '#e8e4da'; ctx.fillRect(x - 79, y - 55, 158, 126);
+    ctx.fillStyle = '#c9c2b2'; ctx.fillRect(x + 42, y - 55, 37, 126);
     ctx.fillStyle = '#5e7a8a';
-    ctx.beginPath(); ctx.arc(x, y - 95, 85, Math.PI, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y - 55, 85, Math.PI, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(x, y - 95, 62, Math.PI * 1.08, Math.PI * 1.55); ctx.stroke();
-    ctx.fillStyle = '#48626f'; ctx.fillRect(x - 14, y - 202, 28, 112);
-    ctx.save(); ctx.translate(x, y - 154); ctx.rotate(-0.62);
-    ctx.fillStyle = '#d9d9d9'; ctx.fillRect(0, -14, 134, 28);
-    ctx.fillStyle = '#8d99ae'; ctx.fillRect(108, -17, 26, 34);
-    ctx.fillStyle = '#ffd166'; ctx.fillRect(126, -17, 8, 34);
+    ctx.beginPath(); ctx.arc(x, y - 55, 62, Math.PI * 1.08, Math.PI * 1.55); ctx.stroke();
+    ctx.fillStyle = '#48626f'; ctx.fillRect(x - 14, y - 162, 28, 112);
+    ctx.save(); ctx.translate(x, y - 114); ctx.rotate(-0.5);
+    ctx.fillStyle = '#d9d9d9'; ctx.fillRect(0, -13, 104, 26);
+    ctx.fillStyle = '#8d99ae'; ctx.fillRect(88, -16, 24, 32);
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(104, -16, 8, 32);
     ctx.restore();
     // star sparkles above the dome — the new star of quest 7
     for (let i = 0; i < 7; i++) {
-      const sx = x - 130 + i * 44, sy = y - 238 - Math.sin(t * 2 + i * 1.8) * 9 - (i % 3) * 18;
+      const sx = x - 130 + i * 44, sy = y - 170 - Math.sin(t * 2 + i * 1.8) * 9 - (i % 3) * 18;
       const r = 5 + Math.sin(t * 3.4 + i * 2.2) * 2.2;
       ctx.fillStyle = '#ffe66d';
       ctx.beginPath();
@@ -907,8 +927,8 @@ function drawLandmark(ctx, p, t, S) {
       ctx.lineTo(sx - r * 1.8, sy); ctx.lineTo(sx - r * 0.45, sy - r * 0.45);
       ctx.closePath(); ctx.fill();
     }
-    ctx.fillStyle = '#5b3a29'; ctx.fillRect(x - 15, y - 46, 30, 77);
-    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(x - 60, y - 68, 17, 21); ctx.fillRect(x + 46, y - 68, 17, 21);
+    ctx.fillStyle = '#5b3a29'; ctx.fillRect(x - 15, y - 6, 30, 77);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(x - 60, y - 28, 17, 21); ctx.fillRect(x + 46, y - 28, 17, 21);
   } else if (p.kind === 'windmill') {
     // flower field at its foot
     for (let i = 0; i < 26; i++) {
@@ -1035,10 +1055,14 @@ function drawLandmark(ctx, p, t, S) {
     // carved gateway arch into the pines
     ctx.fillStyle = '#7f5539';
     ctx.fillRect(x - 92, y - 88, 17, 118); ctx.fillRect(x + 75, y - 88, 17, 118);
-    ctx.fillStyle = '#5b3a29'; ctx.fillRect(x - 112, y - 122, 224, 24);
+    // The name board draws only when fully in frame and clear of panels:
+    // a truncated "…EST" at the edge was a QC defect in two shots.
+    if (signVisible(S, x - 112, y - 122, x + 112, y - 98)) {
+      ctx.fillStyle = '#5b3a29'; ctx.fillRect(x - 112, y - 122, 224, 24);
+      ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('PINE FOREST', x, y - 105);
+    }
     ctx.fillStyle = '#6b4a2f'; ctx.fillRect(x - 96, y - 92, 192, 13);
-    ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('PINE FOREST', x, y - 105);
     for (const dir of [-1, 1]) { // lanterns on the gate posts
       const lx = x + dir * 84;
       ctx.fillStyle = '#ffe66d'; ctx.strokeStyle = '#5b3a29'; ctx.lineWidth = 2;

@@ -3,7 +3,7 @@
 // traffic and input. Rendering lives in render.js, HUD in hud.js,
 // sound in audio.js, the island itself in world.js.
 
-import { WORLD, PLACES, NPCS, CARS, SHARDS, QUESTS, VISTAS, place, onLand, islandDist } from './world.js';
+import { WORLD, PLACES, NPCS, CARS, SHARDS, QUESTS, VISTAS, ANIMALS, SAILBOATS, place, onLand, islandDist } from './world.js';
 import { drawScene } from './render.js';
 import { startIslandMusic, playShardChime, playDiscoverySting, playQuestFanfare, playUiBlip } from './audio.js';
 
@@ -21,7 +21,9 @@ const shot = params.get('shot');
 
 const S = {
   w: W, h: H, t: 0, dayT: 0.32, zoom: 0.92, mapOpen: false, helpOpen: !shot,
-  cam: { x: 1300, y: 900 },
+  // Welcome backdrop is offset east so the Pine Forest gate and its
+  // townsfolk sit fully out of frame instead of peeking in truncated.
+  cam: { x: 1420, y: 920 },
   hero: { x: 1300, y: 1065, z: 0, vz: 0 },
   jeep: { x: 1405, y: 1060, ang: -0.4 },
   boat: { x: 1060, y: 1645, ang: 0.2 },
@@ -94,6 +96,8 @@ function stage(name) {
     vistaIds.forEach((id) => S.vistas.add(id));
     refreshLevel();
   };
+  const cats = ANIMALS.filter((a) => a.kind === 'cat');
+  const putCats = (spots) => spots.forEach(([x, y], i) => { cats[i].x = x; cats[i].y = y; });
   if (name === 'cover') {
     // Hero and jeep on the plaza cobbles, clock tower behind, Market Row
     // and its golden beacon ahead: character, vehicle, route, landmarks,
@@ -101,26 +105,39 @@ function stage(name) {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
     know(['plaza', 'harbor', 'beach', 'forest', 'market', 'farm', 'castle'], ['vista-beach', 'vista-castle']);
-    // Hero on the cobbles in front of (not inside) the fountain basin,
-    // jeep fully visible on open cobbles east of it, townsfolk clear of
-    // the clock tower instead of half-hidden behind it.
-    S.hero.x = 1225; S.hero.y = 1010; S.jeep.x = 1190; S.jeep.y = 858; S.jeep.ang = -0.12;
-    NPCS[0].x = 1195; NPCS[0].y = 1018; NPCS[8].x = 1472; NPCS[8].y = 1018;
+    // Hero in the open east of the fountain, whole body clear of every
+    // roof; cats staged south-east so none sits in the basin over his
+    // arm; townsfolk on open cobbles, farm hands out from behind the
+    // barn; camera east enough that the Pine Forest gate and the
+    // purple townsman below it are fully out of frame, not truncated.
+    S.hero.x = 1500; S.hero.y = 970; S.jeep.x = 1190; S.jeep.y = 880; S.jeep.ang = -0.12;
+    NPCS[0].x = 1350; NPCS[0].y = 1010; NPCS[8].x = 1150; NPCS[8].y = 1180;
+    NPCS[3].x = 1650; NPCS[3].y = 1180; NPCS[11].x = 1600; NPCS[11].y = 1120;
+    putCats([[1520, 1040], [1300, 380], [1350, 350], [1550, 1080]]);
+    CARS[2].t = 0.5; CARS[4].t = 0.75; CARS[5].t = 0.78; // edge-fragment cars out of frame
     S.heading = -0.35;
-    S.cam.x = 1380; S.cam.y = 900; S.zoom = 0.82; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
+    S.cam.x = 1430; S.cam.y = 900; S.zoom = 0.82; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('⌂ Old Town Plaza discovered · 7/12 districts', 999);
   } else if (name === 'harbor') {
     setQuest(1); S.shardsGot = 3;
     SHARDS.slice(0, 3).forEach((s) => (s.taken = true));
     know(['plaza', 'forest', 'beach'], ['vista-beach']);
-    // Jeep on the harbour road itself (the plaza→harbour spoke), nose
-    // toward the lighthouse, so the dotted route runs along the road.
-    // Camera high enough that the sea is a strip, not half the frame,
-    // and the sailboat parked fully out of frame (no cut-off fragment).
-    S.mode = 'jeep'; S.speed = 240; S.jeep.x = 1226; S.jeep.y = 1268; S.jeep.ang = 1.76;
+    // Jeep on the harbour road itself (the plaza→harbour spoke), well
+    // north of the lighthouse so it never overlaps the lamp or roof,
+    // nose toward it so the dotted route runs along the road. Speed
+    // under the dust threshold: dust puffs trailed into the quest card.
+    // Camera high enough that the sea is a strip, not half the frame;
+    // the player's boat and the ambient sailboat both fully out of
+    // frame (no hull fragment through the controls panel), cats down
+    // in the harbour town instead of truncated along the top edge.
+    S.mode = 'jeep'; S.speed = 55; S.jeep.x = 1248; S.jeep.y = 1175; S.jeep.ang = 1.76;
     S.hero.x = S.jeep.x; S.hero.y = S.jeep.y; S.heading = 1.76;
     S.boat.x = 1850; S.boat.y = 1850;
+    SAILBOATS[0].cx = 150;
     NPCS[10].x = 1245; NPCS[10].y = 1585; NPCS[15].x = 965; NPCS[15].y = 1598;
+    NPCS[3].x = 1650; NPCS[3].y = 1180; NPCS[11].x = 1600; NPCS[11].y = 1120;
+    putCats([[1100, 1400], [1300, 700], [1350, 680], [1400, 1550]]);
+    CARS[0].t = 0.85; // half-car on the right edge, out of frame
     S.cam.x = 1240; S.cam.y = 1385; S.zoom = 0.92; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
     toast('Driving the harbour road — E to hop out', 999);
   } else if (name === 'volcano') {
@@ -128,11 +145,18 @@ function stage(name) {
     SHARDS.slice(0, 14).forEach((s) => (s.taken = true));
     know(['plaza', 'harbor', 'market', 'farm', 'windmill', 'forest', 'beach', 'castle', 'snow'], ['vista-beach', 'vista-castle', 'vista-windmill']);
     // Jeep parked near-level at the shrine foot (a steep diagonal read
-    // as overturned); shrine townsfolk beside the gate, not in the slope.
-    S.hero.x = 1888; S.hero.y = 632; S.jeep.x = 1805; S.jeep.y = 700; S.jeep.ang = 0.12;
-    NPCS[6].x = 1895; NPCS[6].y = 548; NPCS[14].x = 2028; NPCS[14].y = 558;
+    // as overturned); shrine townsfolk clear of the label pill and the
+    // gate posts; town townsfolk out of frame instead of half-hidden
+    // behind the controls panel and rooftops along the bottom edge.
+    // Camera a touch north so the lowered observatory dome, telescope
+    // and sparkles all sit below the quest card.
+    S.hero.x = 1888; S.hero.y = 632; S.jeep.x = 1805; S.jeep.y = 670; S.jeep.ang = 0.12;
+    NPCS[6].x = 1830; NPCS[6].y = 545; NPCS[14].x = 2100; NPCS[14].y = 590;
+    NPCS[0].x = 1300; NPCS[0].y = 1150; NPCS[8].x = 1350; NPCS[8].y = 1180;
+    NPCS[1].x = 1620; NPCS[1].y = 1150; NPCS[9].x = 1680; NPCS[9].y = 1180;
+    CARS[6].t = 0.12; CARS[5].t = 0.7; // toast-panel and tree-hidden cars out of frame
     S.heading = -0.9;
-    S.cam.x = 1952; S.cam.y = 468; S.zoom = 0.8; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
+    S.cam.x = 1952; S.cam.y = 448; S.zoom = 0.8; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
     toast('Volcano Shrine — Quest 6 of 8', 999);
   } else if (name === 'map') {
     setQuest(4); S.shardsGot = 11;
@@ -241,7 +265,15 @@ function update(dt) {
   S.dayT = (S.dayT + dt / 300) % 1;
   const mins = Math.floor(S.dayT * 24 * 60);
   S.clock = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
-  if (!S.mapOpen && !S.helpOpen) moveActor(dt);
+  // Welcome is a modal: the world behind it stays put (camera, townsfolk
+  // and traffic frozen) so nothing drifts into a truncated fragment at
+  // the frame or card edge while the card is up. Ambient animation
+  // (trees, fountain, windmill) still runs off S.t.
+  if (S.helpOpen) {
+    if (S.toast && S.t > S.toastUntil) S.toast = '';
+    return;
+  }
+  if (!S.mapOpen) moveActor(dt);
   // jump physics
   if (S.hero.z > 0 || S.hero.vz > 0) {
     S.hero.z += S.hero.vz * dt; S.hero.vz -= 1500 * dt;
