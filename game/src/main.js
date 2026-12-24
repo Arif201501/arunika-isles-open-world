@@ -81,13 +81,13 @@ function stage(name) {
   if (name === 'cover') {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
-    S.hero.x = 1238; S.hero.y = 1026; S.jeep.x = 1352; S.jeep.y = 1032; S.jeep.ang = -0.2;
+    S.hero.x = 1206; S.hero.y = 1052; S.jeep.x = 1332; S.jeep.y = 1062; S.jeep.ang = -0.15;
     S.cam.x = 1295; S.cam.y = 875; S.zoom = 0.8; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('Old Town Plaza — Quest 3 of 8', 999);
   } else if (name === 'harbor') {
     setQuest(1); S.shardsGot = 3;
     SHARDS.slice(0, 3).forEach((s) => (s.taken = true));
-    S.mode = 'jeep'; S.jeep.x = 955; S.jeep.y = 1395; S.jeep.ang = 0.55;
+    S.mode = 'jeep'; S.jeep.x = 905; S.jeep.y = 1352; S.jeep.ang = 0.55;
     S.hero.x = S.jeep.x; S.hero.y = S.jeep.y;
     S.cam.x = 1045; S.cam.y = 1415; S.zoom = 0.8; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
     toast('Driving the coastal road — E to hop out', 999);
@@ -95,7 +95,7 @@ function stage(name) {
     setQuest(5); S.shardsGot = 14;
     SHARDS.slice(0, 14).forEach((s) => (s.taken = true));
     S.hero.x = 1895; S.hero.y = 625; S.jeep.x = 1795; S.jeep.y = 685; S.jeep.ang = 0.9;
-    S.cam.x = 1945; S.cam.y = 495; S.zoom = 0.74; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
+    S.cam.x = 1960; S.cam.y = 460; S.zoom = 0.82; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
     toast('Volcano Shrine — Quest 6 of 8', 999);
   } else if (name === 'map') {
     setQuest(4); S.shardsGot = 11;

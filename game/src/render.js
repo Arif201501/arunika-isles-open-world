@@ -592,23 +592,28 @@ function drawFullMap(ctx, S) {
     ctx.beginPath(); ctx.moveTo(x0 + S.hero.x * sc, y0 + S.hero.y * sc);
     ctx.lineTo(x0 + S.questTarget.x * sc, y0 + S.questTarget.y * sc); ctx.stroke(); ctx.setLineDash([]);
   }
+  const LABEL_OFF = { plaza: [0, -40], market: [6, 12], beach: [-8, -40], harbor: [10, 12], snow: [0, 12], observatory: [0, -40] };
   for (const p of PLACES) {
     const px = x0 + p.x * sc, py = y0 + p.y * sc;
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#33415c'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(px, py, 6, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#d90429'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x0 + S.hero.x * sc, y0 + S.hero.y * sc, 8, 0, TAU); ctx.fill(); ctx.stroke();
+  for (const p of PLACES) {
+    const px = x0 + p.x * sc, py = y0 + p.y * sc;
+    const [ox, oy] = LABEL_OFF[p.id] || [0, 12];
     ctx.font = '700 16px system-ui'; ctx.textAlign = 'center';
     const tw = ctx.measureText(p.name).width + 14;
-    ctx.fillStyle = 'rgba(16,22,34,0.75)';
-    ctx.beginPath(); ctx.roundRect(px - tw / 2, py + 10, tw, 24, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(p.name, px, py + 27);
+    ctx.fillStyle = 'rgba(16,22,34,0.82)';
+    ctx.beginPath(); ctx.roundRect(px + ox - tw / 2, py + oy, tw, 24, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(p.name, px + ox, py + oy + 17);
   }
   if (S.questTarget) {
     const qx = x0 + S.questTarget.x * sc, qy = y0 + S.questTarget.y * sc;
     ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(qx, qy - 34); ctx.lineTo(qx + 13, qy - 14); ctx.lineTo(qx, qy + 2); ctx.lineTo(qx - 13, qy - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
-  ctx.fillStyle = '#d90429'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(x0 + S.hero.x * sc, y0 + S.hero.y * sc, 8, 0, TAU); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#cdd6e4'; ctx.font = '600 16px system-ui'; ctx.textAlign = 'center';
   ctx.fillText(`★ ${S.shardsGot}/24 shards · Quest ${Math.min(S.quest + 1, 8)}/8 · Press M to close`, w / 2, y0 + mh + 24);
 }
