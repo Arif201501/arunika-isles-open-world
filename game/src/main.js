@@ -81,15 +81,15 @@ function stage(name) {
   if (name === 'cover') {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
-    S.hero.x = 1242; S.hero.y = 1018; S.jeep.x = 1372; S.jeep.y = 1012; S.jeep.ang = -0.35;
+    S.hero.x = 1238; S.hero.y = 1026; S.jeep.x = 1352; S.jeep.y = 1032; S.jeep.ang = -0.2;
     S.cam.x = 1295; S.cam.y = 875; S.zoom = 0.8; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('Old Town Plaza — Quest 3 of 8', 999);
   } else if (name === 'harbor') {
     setQuest(1); S.shardsGot = 3;
     SHARDS.slice(0, 3).forEach((s) => (s.taken = true));
-    S.mode = 'jeep'; S.jeep.x = 1010; S.jeep.y = 1435; S.jeep.ang = 0.5;
+    S.mode = 'jeep'; S.jeep.x = 955; S.jeep.y = 1395; S.jeep.ang = 0.55;
     S.hero.x = S.jeep.x; S.hero.y = S.jeep.y;
-    S.cam.x = 1055; S.cam.y = 1430; S.zoom = 0.8; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
+    S.cam.x = 1045; S.cam.y = 1415; S.zoom = 0.8; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
     toast('Driving the coastal road — E to hop out', 999);
   } else if (name === 'volcano') {
     setQuest(5); S.shardsGot = 14;
@@ -110,6 +110,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) S.helpOpen = false;
   if (k === 'm') { S.mapOpen = !S.mapOpen; blip(520); }
   if (k === 'h') S.helpOpen = !S.helpOpen;
   if (k === ' ' && S.mode === 'foot' && S.hero.z === 0) { S.hero.vz = 460; blip(380, 0.07); }
@@ -132,8 +133,16 @@ canvas.addEventListener('pointerdown', (e) => {
 function interact() {
   if (S.mode !== 'foot') {
     const v = S.mode === 'jeep' ? S.jeep : S.boat;
-    S.hero.x = v.x + 46; S.hero.y = v.y + 20;
-    if (S.mode === 'boat' && onLand(S.hero.x, S.hero.y) === false) { S.hero.x = v.x; S.hero.y = v.y - 52; }
+    let spot = null;
+    for (let r = 52; r <= 190 && !spot; r += 23) {
+      for (let i = 0; i < 16 && !spot; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const px = v.x + Math.cos(a) * r, py = v.y + Math.sin(a) * r;
+        if (onLand(px, py)) spot = { x: px, y: py };
+      }
+    }
+    if (!spot) { toast(S.mode === 'boat' ? 'Too far from shore — sail closer to land' : 'No room to hop out here'); blip(300); return; }
+    S.hero.x = spot.x; S.hero.y = spot.y;
     toast(S.mode === 'jeep' ? 'Out of the jeep' : 'Ashore from the boat');
     S.mode = 'foot'; blip(440); return;
   }
@@ -166,7 +175,7 @@ function moveActor(dt) {
   const speed = (S.mode === 'jeep' ? 430 : S.mode === 'boat' ? 340 : 235) * sprint;
   const nx = actor.x + dx * speed * dt, ny = actor.y + dy * speed * dt;
   const ok = S.mode === 'boat'
-    ? islandDist(nx, ny) > 0.9 && nx > 60 && nx < WORLD.w - 60 && ny > 60 && ny < WORLD.h - 60
+    ? islandDist(nx, ny) > 0.965 && nx > 60 && nx < WORLD.w - 60 && ny > 60 && ny < WORLD.h - 60
     : onLand(nx, ny);
   if (ok) { actor.x = nx; actor.y = ny; }
   else if (onLand(nx, actor.y) && S.mode !== 'boat') actor.x = nx;

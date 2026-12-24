@@ -44,7 +44,7 @@ export const place = (id) => PLACES.find((p) => p.id === id);
 export const RING = [];
 for (let i = 0; i < 48; i++) {
   const a = (i / 48) * Math.PI * 2;
-  RING.push({ x: WORLD.cx + Math.cos(a) * 880, y: WORLD.cy + Math.sin(a) * 560 });
+  RING.push({ x: WORLD.cx + Math.cos(a) * 820, y: WORLD.cy + Math.sin(a) * 500 });
 }
 export const SPOKES = [
   [{ x: 1300, y: 900 }, { x: 1180, y: 1520 }],           // plaza -> harbour
@@ -122,7 +122,7 @@ for (let i = 0; i < 16; i++) {
   NPCS.push({
     x: home.x + (rng() - 0.5) * 220, y: home.y + (rng() - 0.5) * 150,
     hx: home.x, hy: home.y, tx: 0, ty: 0, wait: rng() * 3,
-    hue: rng(), line: LINES[i % LINES.length], name: ['Mira', 'Tomas', 'Aya', 'Bram', 'Sinta', 'Rudi', 'Lena', 'Omar'][i % 8],
+    hue: rng(), line: LINES[i % LINES.length], name: ['Mira', 'Tomas', 'Aya', 'Bram', 'Sinta', 'Rudi', 'Lena', 'Omar', 'Nia', 'Dimas', 'Rara', 'Eko', 'Tari', 'Bimo', 'Sari', 'Agus'][i],
     phase: rng() * 6.28,
   });
 }
@@ -130,7 +130,7 @@ for (let i = 0; i < 16; i++) {
 // Traffic on the ring road.
 export const CARS = [];
 for (let i = 0; i < 7; i++) {
-  CARS.push({ t: i / 7, speed: 0.0085 + rng() * 0.004, color: ROOFS[i % ROOFS.length], dir: i % 2 ? 1 : -1 });
+  CARS.push({ t: i / 7 + 0.035, speed: 0.0085 + rng() * 0.004, color: ROOFS[i % ROOFS.length], dir: i % 2 ? 1 : -1 });
 }
 export function ringPoint(t) {
   const n = RING.length, f = ((t % 1) + 1) % 1 * n, i = Math.floor(f), j = (i + 1) % n, k = f - i;

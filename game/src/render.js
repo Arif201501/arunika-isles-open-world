@@ -81,7 +81,7 @@ export function drawScene(ctx, S) {
   const objs = [];
   for (const b of BUILDINGS) if (vis(b.x, b.y)) objs.push({ y: b.y + b.d / 2, f: () => drawBuilding(ctx, b, t) });
   for (const tr of TREES) if (vis(tr.x, tr.y)) objs.push({ y: tr.y, f: () => drawTree(ctx, tr, t) });
-  for (const p of PLACES) if (vis(p.x, p.y, 340)) objs.push({ y: p.y + 30, f: () => drawLandmark(ctx, p, t) });
+  for (const p of PLACES) if (vis(p.x, p.y, 340)) objs.push({ y: p.y + 30, f: () => drawLandmark(ctx, p, t, S) });
   for (const s of SHARDS) if (!s.taken && vis(s.x, s.y)) objs.push({ y: s.y, f: () => drawShard(ctx, s, t) });
   for (const n of NPCS) if (vis(n.x, n.y)) objs.push({ y: n.y, f: () => drawPerson(ctx, n.x, n.y, n.hue, t + n.phase, n, S) });
   for (const c of CARS) {
@@ -92,6 +92,8 @@ export function drawScene(ctx, S) {
   if (vis(S.boat.x, S.boat.y)) objs.push({ y: S.boat.y, f: () => drawBoat(ctx, S.boat, t) });
   if (S.mode === 'foot') objs.push({ y: S.hero.y, f: () => drawPerson(ctx, S.hero.x, S.hero.y - S.hero.z, 0.02, t * 2, null, S, true) });
   objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
+  for (const p of PLACES) if (vis(p.x, p.y, 340)) drawPlaceLabel(ctx, p);
+  if (S.nearNpc && vis(S.nearNpc.x, S.nearNpc.y)) drawSpeech(ctx, S.nearNpc);
 
   // Quest marker beacon
   if (S.questTarget) {
@@ -223,14 +225,6 @@ function drawPerson(ctx, x, y, hue, t, npc, S, hero = false) {
   ctx.fillStyle = hero ? '#ffd166' : '#3a2e2a';
   ctx.beginPath(); ctx.arc(x, y - 53, 10, Math.PI, TAU); ctx.fill();
   if (hero) { ctx.fillStyle = '#ffd166'; ctx.fillRect(x - 10, y - 55, 20, 4); }
-  if (npc && S.nearNpc === npc) {
-    ctx.font = '600 15px system-ui'; ctx.textAlign = 'center';
-    const label = `${npc.name}: \u201C${npc.line}\u201D`;
-    const wdt = ctx.measureText(label).width + 22;
-    ctx.fillStyle = 'rgba(20,26,38,0.88)';
-    ctx.beginPath(); ctx.roundRect(x - wdt / 2, y - 108, wdt, 30, 9); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 88);
-  }
 }
 
 function drawCar(ctx, x, y, ang, color) {
@@ -255,6 +249,8 @@ function drawJeep(ctx, j, t) {
   ctx.fillStyle = '#1d1d1d';
   for (const [wx, wy] of [[-20, -16], [20, -16], [-20, 16], [20, 16]]) { ctx.beginPath(); ctx.arc(wx, wy, 8, 0, TAU); ctx.fill(); }
   ctx.fillStyle = '#fff3b0'; ctx.fillRect(29, -11, 4, 7); ctx.fillRect(29, 4, 4, 7);
+  ctx.fillStyle = '#f2c79b'; ctx.beginPath(); ctx.arc(-2, 0, 9, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(-2, 0, 9, Math.PI, TAU); ctx.fill();
   ctx.restore();
 }
 function drawBoat(ctx, b, t) {
@@ -270,10 +266,27 @@ function drawBoat(ctx, b, t) {
   ctx.beginPath(); ctx.moveTo(5, -50); ctx.lineTo(5, -8); ctx.lineTo(34, -8); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#d90429';
   ctx.beginPath(); ctx.moveTo(2, -52); ctx.lineTo(20, -46); ctx.lineTo(2, -40); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2c79b'; ctx.beginPath(); ctx.arc(-16, 0, 9, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(-16, 0, 9, Math.PI, TAU); ctx.fill();
   ctx.restore();
 }
 
-function drawLandmark(ctx, p, t) {
+function drawPlaceLabel(ctx, p) {
+  ctx.font = '700 19px system-ui'; ctx.textAlign = 'center';
+  const tw = ctx.measureText(p.name).width + 20;
+  ctx.fillStyle = 'rgba(20,26,38,0.72)';
+  ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + 44, tw, 27, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 63);
+}
+function drawSpeech(ctx, npc) {
+  ctx.font = '600 15px system-ui'; ctx.textAlign = 'center';
+  const label = `${npc.name}: \u201C${npc.line}\u201D`;
+  const wdt = ctx.measureText(label).width + 22;
+  ctx.fillStyle = 'rgba(20,26,38,0.92)';
+  ctx.beginPath(); ctx.roundRect(npc.x - wdt / 2, npc.y - 108, wdt, 30, 9); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(label, npc.x, npc.y - 88);
+}
+function drawLandmark(ctx, p, t, S) {
   const { x, y } = p;
   ctx.fillStyle = 'rgba(0,0,0,0.16)';
   ctx.beginPath(); ctx.ellipse(x + 10, y + 26, 74, 18, 0, 0, TAU); ctx.fill();
@@ -286,8 +299,10 @@ function drawLandmark(ctx, p, t) {
     ctx.fillStyle = '#fff8e7'; ctx.beginPath(); ctx.arc(x, y - 148, 25, 0, TAU); ctx.fill();
     ctx.strokeStyle = '#33415c'; ctx.lineWidth = 4; ctx.stroke();
     ctx.lineWidth = 4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, y - 148); ctx.lineTo(x, y - 166); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x, y - 148); ctx.lineTo(x + 13, y - 141); ctx.stroke();
+    const [hh, mm] = (S?.clock || '09:41').split(':').map(Number);
+    const ha = ((hh % 12) + mm / 60) / 12 * TAU - Math.PI / 2, ma = mm / 60 * TAU - Math.PI / 2;
+    ctx.beginPath(); ctx.moveTo(x, y - 148); ctx.lineTo(x + Math.cos(ha) * 13, y - 148 + Math.sin(ha) * 13); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y - 148); ctx.lineTo(x + Math.cos(ma) * 19, y - 148 + Math.sin(ma) * 19); ctx.stroke();
     ctx.fillStyle = '#5b3a29'; ctx.beginPath(); ctx.roundRect(x - 13, y - 52, 26, 78, 12); ctx.fill();
     // fountain in front
     ctx.fillStyle = '#7fc8bc'; ctx.beginPath(); ctx.ellipse(x, y + 66, 52, 17, 0, 0, TAU); ctx.fill();
@@ -457,12 +472,7 @@ function drawLandmark(ctx, p, t) {
       ctx.quadraticCurveTo(ux + 28, uy - 34, ux + 6, uy - 24); ctx.quadraticCurveTo(ux - 16, uy - 34, ux - 40, uy - 22); ctx.fill();
     }
   }
-  // Place name label
-  ctx.font = '700 19px system-ui'; ctx.textAlign = 'center';
-  const tw = ctx.measureText(p.name).width + 20;
-  ctx.fillStyle = 'rgba(20,26,38,0.62)';
-  ctx.beginPath(); ctx.roundRect(x - tw / 2, y + 44, tw, 27, 8); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(p.name, x, y + 63);
+
 }
 
 function panel(ctx, x, y, w, h) {
@@ -489,8 +499,8 @@ function drawHud(ctx, S) {
   ctx.fillStyle = '#e8edf5'; ctx.font = '500 16.5px system-ui';
   ctx.fillText(q.text, w / 2, 80);
   // Controls, bottom-left
-  panel(ctx, 16, h - 108, 430, 92);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#cdd6e4'; ctx.font = '500 15.5px system-ui';
+  panel(ctx, 16, h - 108, 478, 92);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#cdd6e4'; ctx.font = '500 14.5px system-ui';
   ctx.fillText('WASD / arrows — move      Shift — sprint      Space — jump', 32, h - 76);
   ctx.fillText('E — jeep / boat / talk      Click — waypoint      Wheel — zoom', 32, h - 50);
   ctx.fillText('M — island map      H — help', 32, h - 24);
@@ -498,8 +508,8 @@ function drawHud(ctx, S) {
   if (S.toast) {
     ctx.font = '700 19px system-ui'; ctx.textAlign = 'center';
     const tw = ctx.measureText(S.toast).width + 40;
-    panel(ctx, w / 2 - tw / 2, h - 86, tw, 46);
-    ctx.fillStyle = '#fff'; ctx.fillText(S.toast, w / 2, h - 56);
+    panel(ctx, w / 2 - tw / 2, h - 152, tw, 46);
+    ctx.fillStyle = '#fff'; ctx.fillText(S.toast, w / 2, h - 122);
   }
   drawMinimap(ctx, S);
   if (S.helpOpen) {
@@ -556,7 +566,7 @@ function drawMinimap(ctx, S) {
 function drawFullMap(ctx, S) {
   const { w, h } = S;
   ctx.fillStyle = 'rgba(8,14,24,0.72)'; ctx.fillRect(0, 0, w, h);
-  const mw = Math.min(w - 120, 1080), mh = mw * (WORLD.h / WORLD.w);
+  const mw = Math.min(w - 120, (h - 176) * (WORLD.w / WORLD.h)), mh = mw * (WORLD.h / WORLD.w);
   const x0 = (w - mw) / 2, y0 = (h - mh) / 2 + 16, sc = mw / WORLD.w;
   panel(ctx, x0 - 18, y0 - 64, mw + 36, mh + 92);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.font = '800 30px system-ui';

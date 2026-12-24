@@ -46,7 +46,7 @@ map open at quest 5/8 with route and landmarks labelled.
 
 ## Run it
 
-`node serve.ts`, then open http://localhost:8080 — or open
-`game/index.html` in any desktop browser. `main.ts` is the make.fun
+`node serve.ts`, then open http://localhost:8080 in a desktop browser
+(the game uses ES modules, so serve it over HTTP rather than file://). `main.ts` is the make.fun
 entry program: it copies `game/` and `screenshots/` to `/output` and
 writes the dossier with the vendored kit library.
