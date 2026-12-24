@@ -34,6 +34,181 @@ function signVisible(S, x0, y0, x1, y1) {
   return !panels.some(([px, py, pw, ph]) => sx1 > px && sx0 < px + pw && sy1 > py && sy0 < py + ph);
 }
 
+// --- Staged-frame no-fragment rule -------------------------------------
+// In a staged screenshot scene (?shot=…) and behind the Welcome card,
+// every ambient entity — townsfolk, traffic cars, animals, vista
+// markers, shards, signposts and upright props, the scarecrow, the
+// forest name board, ski cabins, sailboats and the moored boat — must
+// read whole: fully inside the frame, clear of every HUD panel, toast,
+// place label and the quest beacon, and not partly hidden behind
+// anything painted after it (building, tree, landmark, prop, or
+// another character/vehicle/animal in front). Anything that would
+// show as a fragment — a head over a roof, wheels behind a silo, a
+// cat peeking past a townsman — is simply not drawn in that staging.
+// Normal gameplay never applies this: there, walking behind a house
+// is depth, not a defect, and hiding people would pop.
+// Occluder boxes per landmark, relative to the place. Sub-boxes hug
+// the solid parts (tower, barn, silo, cone) instead of one big
+// rectangle, so an entity standing in the empty sky beside a roof
+// peak is not falsely counted as hidden. Bunting, blades, sparkles
+// and other sparse dressing do not occlude.
+const LANDMARK_BOXES = {
+  clocktower: [[-44, -284, 44, 27], [-58, 40, 58, 90]],
+  lighthouse: [[-33, -324, 33, 27], [-168, 88, 168, 147], [188, -62, 205, 93]],
+  volcano: [[-250, -92, 250, 84], [-132, -258, 132, -90], [-110, -12, 110, 84]],
+  castle: [[-140, -302, 152, 34], [-26, 56, 26, 122]],
+  snowpeak: [[-240, -92, 240, 74], [-122, -348, 122, -90]],
+  observatory: [[-86, -164, 114, 73]],
+  windmill: [[-47, -206, 47, 44]],
+  cave: [[-158, -92, 158, 58], [-92, -180, 92, -90]],
+  market: [[-200, -62, 200, 48]],
+  farm: [[-106, -178, 106, 34], [120, -183, 170, 34], [-228, -82, -164, 32]],
+  forest: [[-114, -124, 114, -78], [-94, -90, -73, 32], [73, -90, 94, 32]],
+  beach: [[126, -38, 212, 58], [-172, -64, 170, 30]],
+};
+const rotBox = (x, y, ang, hx, hy) => {
+  const c = Math.abs(Math.cos(ang)), s = Math.abs(Math.sin(ang));
+  const ex = hx * c + hy * s, ey = hx * s + hy * c;
+  return [x - ex, y - ey, x + ex, y + ey];
+};
+const personBox = (x, y, hero = false) =>
+  hero ? [x - 22, y - 90, x + 22, y + 13] : [x - 20, y - 81, x + 20, y + 9];
+const carBoxAt = (c) => {
+  const p = ringPoint(c.t), q = ringPoint(c.t + 0.004 * c.dir);
+  return { box: rotBox(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), 37, 26), y: p.y };
+};
+function animalBox(a, t) {
+  const wx = a.x + Math.sin(t * 0.22 + a.phase * 2) * 14;
+  const wy = a.y + Math.cos(t * 0.17 + a.phase) * 6;
+  if (a.kind === 'sheep') return [wx - 24, wy - 27, wx + 29, wy + 18];
+  if (a.kind === 'duck') return [wx - 16, wy - 18, wx + 28, wy + 12];
+  return [wx - 26, wy - 30, wx + 25, wy + 16]; // cat
+}
+function propBox(p) {
+  switch (p.kind) {
+    case 'lamp': return [p.x - 10, p.y - 62, p.x + 10, p.y + 7];
+    case 'crate': return [p.x - 17, p.y - 18, p.x + 17, p.y + 17];
+    case 'barrel': return [p.x - 14, p.y - 26, p.x + 14, p.y + 17];
+    case 'signpost': return [p.x - 32, p.y - 70, p.x + 36, p.y + 3];
+    case 'fence': return [p.x - 21, p.y - 27, p.x + 21, p.y + 5];
+    case 'towel': return [p.x - 26, p.y - 17, p.x + 26, p.y + 17];
+    case 'flowers': return [p.x - 22, p.y - 13, p.x + 22, p.y + 14];
+    default: return [p.x - 18, p.y - 25, p.x + 18, p.y + 9]; // rock
+  }
+}
+function treeBoxes(tr) {
+  const s = tr.s, sway = 3;
+  if (tr.kind === 'pine') return [
+    [tr.x - 19 * s - sway, tr.y - 52 * s, tr.x + 19 * s + sway, tr.y + 5],
+    [tr.x - 11 * s - sway, tr.y - 87 * s, tr.x + 11 * s + sway, tr.y - 50 * s]];
+  if (tr.kind === 'palm') return [
+    [tr.x - 31 * s - sway, tr.y - 69 * s, tr.x + 31 * s + sway, tr.y - 23 * s],
+    [tr.x - 5, tr.y - 38 * s, tr.x + 5, tr.y + 5]];
+  return [
+    [tr.x - 25 * s - sway, tr.y - 65 * s, tr.x + 27 * s + sway, tr.y - 15 * s],
+    [tr.x - 5, tr.y - 27 * s, tr.x + 5, tr.y + 5]];
+}
+// World box of a place label that will actually draw, else null —
+// shared by the audit (labels paint over ambient entities) and by
+// drawPlaceLabel itself, so the two can never disagree.
+function labelBox(ctx, p, S) {
+  ctx.font = '700 17px system-ui';
+  const label = S.discovered?.has(p.id) ? `${p.name} ✓` : p.name;
+  const tw = ctx.measureText(label).width + 18;
+  const dy = p.id === 'plaza' ? 118 : p.id === 'volcano' ? 100 : p.id === 'observatory' ? 92 : 46;
+  const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + dy - S.cam.y) * S.zoom;
+  const hw = (tw / 2) * S.zoom, hh = 26 * S.zoom;
+  if (sx - hw < 6 || sx + hw > S.w - 6 || sy < 6 || sy + hh > S.h - 6) return null;
+  const hud = [[8, 8, 320, 116], [S.w / 2 - 246, 8, 492, 84], [S.w - 240, 8, 232, 172], [8, S.h - 60, 468, 52], [S.w - 280, S.h - 60, 268, 52]];
+  if (hud.some(([hx, hy, hw2, hh2]) => sx + hw > hx && sx - hw < hx + hw2 && sy + hh > hy && sy < hy + hh2)) return null;
+  return { box: [p.x - tw / 2, p.y + dy, p.x + tw / 2, p.y + dy + 26], tw, dy, label };
+}
+function buildAudit(ctx, S) {
+  const { w, h, cam, zoom, t } = S;
+  // Screen-space panels the entity must not slide under.
+  let panels;
+  if (S.mapOpen) {
+    const mw = Math.min(w - 140, (h - 190) * (WORLD.w / WORLD.h)), mh = mw * (WORLD.h / WORLD.w);
+    panels = [[(w - mw) / 2 - 18, (h - mh) / 2 + 22 - 66, mw + 36, mh + 104]];
+  } else if (S.helpOpen) {
+    panels = [[w / 2 - 330, h / 2 - 216, 660, 432]];
+  } else {
+    panels = [[14, 14, 252, 62], [14, 84, 252, 24], [w / 2 - 238, 14, 476, 72],
+      [w - 236, 8, 228, 162], [14, h - 52, 404, 38], [w - 354, h - 52, 340, 38]];
+    if (S.toast) {
+      ctx.font = '700 16.5px system-ui';
+      const ttw = ctx.measureText(S.toast).width + 36;
+      panels.push([w / 2 - ttw / 2, h - 104, ttw, 40]);
+    }
+  }
+  // World occluders with their depth-sort y: only what paints after
+  // the entity (greater sort y) can hide part of it.
+  const vx0 = cam.x - w / zoom / 2 - 320, vx1 = cam.x + w / zoom / 2 + 320;
+  const vy0 = cam.y - h / zoom / 2 - 320, vy1 = cam.y + h / zoom / 2 + 320;
+  const occ = [];
+  const add = (box, sortY) => {
+    if (box[2] > vx0 && box[0] < vx1 && box[3] > vy0 && box[1] < vy1) occ.push({ box, sortY });
+  };
+  for (const b of BUILDINGS) {
+    const x0 = b.x - b.w / 2, y0 = b.y - b.d / 2;
+    // Wall block plus the narrower roof mass; the sky beside the
+    // roof peak does not occlude.
+    add([x0 - 2, y0 + b.d - b.h - 4, x0 + b.w + 17, y0 + b.d + 7], b.y + b.d / 2);
+    add([x0 + b.w * 0.16, y0 - b.h - 19, x0 + b.w * 0.84 + 15, y0 + b.d - b.h + 3], b.y + b.d / 2);
+  }
+  for (const tr of TREES) for (const box of treeBoxes(tr)) add(box, tr.y);
+  for (const p of PLACES) {
+    for (const lb of LANDMARK_BOXES[p.kind] || []) {
+      add([p.x + lb[0], p.y + lb[1], p.x + lb[2], p.y + lb[3]], p.y + 30);
+    }
+  }
+  for (const p of PROPS) add(propBox(p), p.y);
+  for (const v of VISTAS) if (!S.vistas?.has(v.id)) add([v.x - 31, v.y - 33, v.x + 31, v.y + 23], v.y);
+  for (const a of ANIMALS) add(animalBox(a, t), a.y);
+  for (const n of NPCS) add(personBox(n.x, n.y), n.y);
+  for (const c of CARS) { const cb = carBoxAt(c); add(cb.box, cb.y); }
+  add(rotBox(S.jeep.x, S.jeep.y, S.jeep.ang, 42, 32), S.jeep.y);
+  add(rotBox(S.boat.x, S.boat.y, S.boat.ang, 56, 40), S.boat.y);
+  if (S.mode === 'foot') add(personBox(S.hero.x, S.hero.y - S.hero.z, true), S.hero.y);
+  if (!S.mapOpen && !S.helpOpen) {
+    for (const p of PLACES) { const lb = labelBox(ctx, p, S); if (lb) add(lb.box, Infinity); }
+  }
+  if (S.questTarget) {
+    const q = S.questTarget;
+    add([q.x - 20, q.y - 162, q.x + 20, q.y - 94], Infinity); // beacon diamond
+  }
+  return {
+    // Whole and clear? Frame (6px margin), panels, and every occluder
+    // painted after sortY covering a real share of the entity.
+    clear(box, sortY) {
+      const sx0 = w / 2 + (box[0] - cam.x) * zoom, sx1 = w / 2 + (box[2] - cam.x) * zoom;
+      const sy0 = h / 2 + (box[1] - cam.y) * zoom, sy1 = h / 2 + (box[3] - cam.y) * zoom;
+      if (sx0 < 6 || sy0 < 6 || sx1 > w - 6 || sy1 > h - 6) return false;
+      for (const [px, py, pw, ph] of panels) {
+        if (sx1 > px - 2 && sx0 < px + pw + 2 && sy1 > py - 2 && sy0 < py + ph + 2) return false;
+      }
+      const ew = box[2] - box[0], eh = box[3] - box[1];
+      for (const o of occ) {
+        if (o.sortY <= sortY) continue;
+        const ow = Math.min(box[2], o.box[2]) - Math.max(box[0], o.box[0]);
+        if (ow <= 4) continue;
+        const oh = Math.min(box[3], o.box[3]) - Math.max(box[1], o.box[1]);
+        if (oh <= 4) continue;
+        // Labels and the beacon are UI painted on top: any overlap
+        // fragments the entity. World occluders must cover a real
+        // share of it — a foot behind a roof edge or an arm behind
+        // leaves still reads whole, a head over a roof, a body split
+        // by a pine or a band across the middle does not.
+        if (o.sortY === Infinity) return false;
+        if (ow > 0.25 * ew && oh > 0.28 * eh) return false;
+        if (oh > 0.7 * eh && ow > 0.16 * ew) return false;
+        if (ow > 0.7 * ew && oh > 0.16 * eh) return false;
+      }
+      return true;
+    },
+  };
+}
+
 export function drawScene(ctx, S) {
   const { w, h, cam, zoom, t } = S;
   // Sea with a sunlit gradient
@@ -45,8 +220,10 @@ export function drawScene(ctx, S) {
   const vx0 = cam.x - w / zoom / 2 - 110, vx1 = cam.x + w / zoom / 2 + 110;
   const vy0 = cam.y - h / zoom / 2 - 110, vy1 = cam.y + h / zoom / 2 + 110;
   const vis = (x, y, m = 140) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
+  // No-fragment audit for staged scenes and the Welcome backdrop.
+  const audit = (S.staged || S.helpOpen) ? buildAudit(ctx, S) : null;
 
-  drawSeaDetail(ctx, S, vx0, vx1, vy0, vy1, vis);
+  drawSeaDetail(ctx, S, vx0, vx1, vy0, vy1, vis, audit);
   drawIslandTerrain(ctx, S, vx0, vx1, vy0, vy1);
   drawRoadsAndPlazas(ctx, S);
   drawQuestRoute(ctx, S);
@@ -54,20 +231,42 @@ export function drawScene(ctx, S) {
   // Depth-sorted world objects: everything stands on the ground plane
   // and is painted back-to-front so tall landmarks overlap correctly.
   const objs = [];
-  for (const p of PROPS) if (vis(p.x, p.y, 60)) objs.push({ y: p.y, f: () => drawProp(ctx, p, t, S) });
+  // Ambient entities pass the no-fragment audit in staged scenes;
+  // ground detail (flowers, rocks, towels, fence runs) is scenery
+  // like terrain and stays, as do buildings, trees and landmarks.
+  const whole = (box, sortY) => !audit || audit.clear(box, sortY);
+  for (const p of PROPS) if (vis(p.x, p.y, 60)) objs.push({ y: p.y, f: () => drawProp(ctx, p, t, S, audit) });
   for (const b of BUILDINGS) if (vis(b.x, b.y)) objs.push({ y: b.y + b.d / 2, f: () => drawBuilding(ctx, b, t, S) });
   for (const tr of TREES) if (vis(tr.x, tr.y)) objs.push({ y: tr.y, f: () => drawTree(ctx, tr, t) });
-  for (const p of PLACES) if (vis(p.x, p.y, 380)) objs.push({ y: p.y + 30, f: () => drawLandmark(ctx, p, t, S) });
-  for (const v of VISTAS) if (!S.vistas?.has(v.id) && vis(v.x, v.y)) objs.push({ y: v.y, f: () => drawVistaMarker(ctx, v, t) });
-  for (const s of SHARDS) if (!s.taken && vis(s.x, s.y)) objs.push({ y: s.y, f: () => drawShard(ctx, s, t) });
-  for (const a of ANIMALS) if (vis(a.x, a.y, 60)) objs.push({ y: a.y, f: () => drawAnimal(ctx, a, t) });
-  for (const n of NPCS) if (vis(n.x, n.y)) objs.push({ y: n.y, f: () => drawPerson(ctx, n.x, n.y, n.hue, t + n.phase, n, S) });
+  for (const p of PLACES) if (vis(p.x, p.y, 380)) objs.push({ y: p.y + 30, f: () => drawLandmark(ctx, p, t, S, audit) });
+  for (const v of VISTAS) {
+    if (!S.vistas?.has(v.id) && vis(v.x, v.y) && whole([v.x - 31, v.y - 33, v.x + 31, v.y + 23], v.y)) {
+      objs.push({ y: v.y, f: () => drawVistaMarker(ctx, v, t) });
+    }
+  }
+  for (const s of SHARDS) {
+    if (!s.taken && vis(s.x, s.y) && whole([s.x - 22, s.y - 51, s.x + 22, s.y + 13], s.y)) {
+      objs.push({ y: s.y, f: () => drawShard(ctx, s, t) });
+    }
+  }
+  for (const a of ANIMALS) {
+    if (vis(a.x, a.y, 60) && whole(animalBox(a, t), a.y)) objs.push({ y: a.y, f: () => drawAnimal(ctx, a, t) });
+  }
+  for (const n of NPCS) {
+    if (vis(n.x, n.y) && whole(personBox(n.x, n.y), n.y)) {
+      objs.push({ y: n.y, f: () => drawPerson(ctx, n.x, n.y, n.hue, t + n.phase, n, S) });
+    }
+  }
   for (const c of CARS) {
     const p = ringPoint(c.t), q = ringPoint(c.t + 0.004 * c.dir);
-    if (vis(p.x, p.y)) objs.push({ y: p.y, f: () => drawCar(ctx, p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), c.color) });
+    if (vis(p.x, p.y) && whole(carBoxAt(c).box, p.y)) {
+      objs.push({ y: p.y, f: () => drawCar(ctx, p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), c.color) });
+    }
   }
   if (vis(S.jeep.x, S.jeep.y)) objs.push({ y: S.jeep.y, f: () => drawJeep(ctx, S.jeep, t, S) });
-  if (vis(S.boat.x, S.boat.y)) objs.push({ y: S.boat.y, f: () => drawBoat(ctx, S.boat, t) });
+  if (vis(S.boat.x, S.boat.y) && (S.mode === 'boat' || whole(rotBox(S.boat.x, S.boat.y, S.boat.ang, 56, 40), S.boat.y))) {
+    objs.push({ y: S.boat.y, f: () => drawBoat(ctx, S.boat, t) });
+  }
   if (S.mode === 'foot') objs.push({ y: S.hero.y, f: () => drawPerson(ctx, S.hero.x, S.hero.y - S.hero.z, 0.02, t * 2, null, S, true) });
   objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
   // No place labels under the map or Welcome card: a half-hidden label
@@ -107,7 +306,7 @@ function coastPath(ctx, scale, dy = 0) {
   ctx.closePath();
 }
 
-function drawSeaDetail(ctx, S, vx0, vx1, vy0, vy1, vis) {
+function drawSeaDetail(ctx, S, vx0, vx1, vy0, vy1, vis, audit) {
   const t = S.t;
   // Wave sparkles
   ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 2 / S.zoom;
@@ -136,6 +335,8 @@ function drawSeaDetail(ctx, S, vx0, vx1, vy0, vy1, vis) {
     const x = sb.cx + Math.cos(a) * sb.rx, y = sb.cy + Math.sin(a) * sb.ry;
     if (!vis(x, y, 120)) continue;
     const ang = Math.atan2(Math.cos(a) * sb.ry * Math.sign(sb.speed), -Math.sin(a) * sb.rx * Math.sign(sb.speed));
+    // Painted before everything else, so any occluder can fragment it.
+    if (audit && !audit.clear(rotBox(x, y, ang, 34, 42), -Infinity)) continue;
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(0.8, 0.8);
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.beginPath(); ctx.ellipse(-16, 4, 40, 9, 0, 0, TAU); ctx.fill();
@@ -324,8 +525,10 @@ function drawGullsAndCloudShadows(ctx, S, vis) {
   }
 }
 
-function drawProp(ctx, p, t, S) {
+function drawProp(ctx, p, t, S, audit) {
   const { x, y } = p;
+  // Upright props follow the no-fragment rule in staged scenes.
+  if (audit && ['lamp', 'crate', 'barrel', 'signpost'].includes(p.kind) && !audit.clear(propBox(p), p.y)) return;
   if (p.kind === 'lamp') {
     ctx.fillStyle = 'rgba(0,0,0,0.16)';
     ctx.beginPath(); ctx.ellipse(x + 4, y + 2, 10, 4, 0, 0, TAU); ctx.fill();
@@ -357,7 +560,7 @@ function drawProp(ctx, p, t, S) {
     ctx.beginPath(); ctx.moveTo(x - 12, y - 14); ctx.lineTo(x + 12, y - 14);
     ctx.moveTo(x - 12, y + 2); ctx.lineTo(x + 12, y + 2); ctx.stroke();
   } else if (p.kind === 'signpost') {
-    if (!signVisible(S, x - 31, y - 68, x + 34, y - 30)) return;
+    if (!audit && !signVisible(S, x - 31, y - 68, x + 34, y - 30)) return;
     ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 52); ctx.stroke();
     ctx.fillStyle = '#8a6a48';
@@ -687,22 +890,16 @@ function drawBoat(ctx, b, t) {
 }
 
 function drawPlaceLabel(ctx, p, S) {
-  ctx.font = '700 17px system-ui'; ctx.textAlign = 'center';
-  const label = S.discovered?.has(p.id) ? `${p.name} ✓` : p.name;
-  const tw = ctx.measureText(label).width + 18;
   // Suppress labels clipped by the frame or hidden under a HUD panel:
-  // a half-readable label is worse than none.
-  // Plaza and volcano labels sit lower so they clear the fountain basin
-  // and the shrine gate instead of covering them.
-  const dy = p.id === 'plaza' ? 118 : p.id === 'volcano' ? 100 : p.id === 'observatory' ? 92 : 46;
-  const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + dy - S.cam.y) * S.zoom;
-  const hw = (tw / 2) * S.zoom, hh = 26 * S.zoom;
-  if (sx - hw < 6 || sx + hw > S.w - 6 || sy < 6 || sy + hh > S.h - 6) return;
-  const hud = [[8, 8, 320, 116], [S.w / 2 - 246, 8, 492, 84], [S.w - 240, 8, 232, 172], [8, S.h - 60, 468, 52], [S.w - 280, S.h - 60, 268, 52]];
-  if (hud.some(([hx, hy, hw2, hh2]) => sx + hw > hx && sx - hw < hx + hw2 && sy + hh > hy && sy < hy + hh2)) return;
+  // a half-readable label is worse than none. Plaza and volcano
+  // labels sit lower so they clear the fountain basin and the shrine
+  // gate instead of covering them (offsets live in labelBox).
+  const lb = labelBox(ctx, p, S);
+  if (!lb) return;
+  ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(20,26,38,0.72)';
-  ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + dy, tw, 26, 8); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y + dy + 18);
+  ctx.beginPath(); ctx.roundRect(p.x - lb.tw / 2, p.y + lb.dy, lb.tw, 26, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(lb.label, p.x, p.y + lb.dy + 18);
 }
 
 function drawSpeech(ctx, npc) {
@@ -716,7 +913,7 @@ function drawSpeech(ctx, npc) {
 
 // Twelve landmark drawings, one per district, each tall enough to pull
 // the eye across the island and distinct at screenshot distance.
-function drawLandmark(ctx, p, t, S) {
+function drawLandmark(ctx, p, t, S, audit) {
   const { x, y } = p;
   ctx.fillStyle = 'rgba(0,0,0,0.17)';
   ctx.beginPath(); ctx.ellipse(x + 12, y + 28, 78, 19, 0, 0, TAU); ctx.fill();
@@ -890,7 +1087,8 @@ function drawLandmark(ctx, p, t, S) {
     for (let i = 0; i < 3; i++) {
       const k = ((t * 0.03 + i / 3) % 1);
       const cx = x - 210 + 240 * k, cy = y + 30 - 280 * k;
-      if (!signVisible(S, cx - 13, cy + 6, cx + 13, cy + 28)) continue;
+      if (audit ? !audit.clear([cx - 14, cy + 5, cx + 14, cy + 29], p.y + 30)
+                : !signVisible(S, cx - 13, cy + 6, cx + 13, cy + 28)) continue;
       ctx.fillStyle = ['#d90429', '#4361ee', '#ffb703'][i];
       ctx.beginPath(); ctx.roundRect(cx - 13, cy + 6, 26, 22, 5); ctx.fill();
       ctx.fillStyle = '#bde0fe'; ctx.fillRect(cx - 9, cy + 10, 18, 9);
@@ -1042,22 +1240,28 @@ function drawLandmark(ctx, p, t, S) {
       ctx.beginPath(); ctx.ellipse(x + hx, y + hy, 16, 10, 0, 0, TAU); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(x + hx, y + hy, 7, 4.5, 0, 0, TAU); ctx.stroke();
     }
-    // scarecrow watching the crops
-    ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x - 196, y + 30); ctx.lineTo(x - 196, y - 52); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - 226, y - 34); ctx.lineTo(x - 166, y - 40); ctx.stroke();
-    ctx.fillStyle = '#4361ee'; ctx.fillRect(x - 210, y - 46, 28, 34);
-    ctx.fillStyle = '#f2c79b'; ctx.beginPath(); ctx.arc(x - 196, y - 58, 11, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e9c46a';
-    ctx.beginPath(); ctx.ellipse(x - 196, y - 66, 19, 6, 0, 0, TAU); ctx.fill();
-    ctx.fillRect(x - 206, y - 80, 20, 15);
+    // Scarecrow watching the crops — a person-shaped ambient entity,
+    // so in staged scenes it draws only whole and clear (it used to
+    // hang truncated off the Welcome backdrop's bottom edge).
+    if (!audit || audit.clear([x - 228, y - 82, x - 164, y + 32], p.y + 30)) {
+      ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x - 196, y + 30); ctx.lineTo(x - 196, y - 52); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 226, y - 34); ctx.lineTo(x - 166, y - 40); ctx.stroke();
+      ctx.fillStyle = '#4361ee'; ctx.fillRect(x - 210, y - 46, 28, 34);
+      ctx.fillStyle = '#f2c79b'; ctx.beginPath(); ctx.arc(x - 196, y - 58, 11, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e9c46a';
+      ctx.beginPath(); ctx.ellipse(x - 196, y - 66, 19, 6, 0, 0, TAU); ctx.fill();
+      ctx.fillRect(x - 206, y - 80, 20, 15);
+    }
   } else if (p.kind === 'forest') {
     // carved gateway arch into the pines
     ctx.fillStyle = '#7f5539';
     ctx.fillRect(x - 92, y - 88, 17, 118); ctx.fillRect(x + 75, y - 88, 17, 118);
-    // The name board draws only when fully in frame and clear of panels:
-    // a truncated "…EST" at the edge was a QC defect in two shots.
-    if (signVisible(S, x - 112, y - 122, x + 112, y - 98)) {
+    // The name board draws only when fully in frame and clear of panels
+    // (and, in staged scenes, of anything painted over it): a
+    // truncated "…EST" at the edge was a QC defect in two shots.
+    if (audit ? audit.clear([x - 112, y - 122, x + 112, y - 98], p.y + 30)
+              : signVisible(S, x - 112, y - 122, x + 112, y - 98)) {
       ctx.fillStyle = '#5b3a29'; ctx.fillRect(x - 112, y - 122, 224, 24);
       ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('PINE FOREST', x, y - 105);

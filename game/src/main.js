@@ -21,6 +21,10 @@ const shot = params.get('shot');
 
 const S = {
   w: W, h: H, t: 0, dayT: 0.32, zoom: 0.92, mapOpen: false, helpOpen: !shot,
+  // Staged screenshot scene: render.js applies the no-fragment rule to
+  // ambient entities (whole and clear, or not drawn) in this mode and
+  // behind the Welcome card; normal gameplay is untouched.
+  staged: !!shot,
   // Welcome backdrop is offset east so the Pine Forest gate and its
   // townsfolk sit fully out of frame instead of peeking in truncated.
   cam: { x: 1420, y: 920 },
