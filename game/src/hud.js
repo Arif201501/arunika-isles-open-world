@@ -22,7 +22,9 @@ function questPips(ctx, cx, y, done) {
 // Compass strip: cardinal points slide with the hero's heading, and a
 // gold diamond marks the bearing to the current quest target.
 function drawCompassStrip(ctx, S) {
-  const wdt = 300, x0 = S.w / 2 - wdt / 2, y0 = 94;
+  // Top-left under the title card, clear of the quest card and of any
+  // landmark centred in frame (the volcano crater used to sit under it).
+  const wdt = 252, x0 = 14, y0 = 84, cxStrip = x0 + wdt / 2;
   panel(ctx, x0, y0, wdt, 24, 0.55);
   const heading = S.heading ?? -Math.PI / 2;
   const pts = [['N', -Math.PI / 2], ['E', 0], ['S', Math.PI / 2], ['W', Math.PI]];
@@ -33,14 +35,14 @@ function drawCompassStrip(ctx, S) {
     while (d < -Math.PI) d += TAU;
     if (Math.abs(d) > 1.35) continue;
     ctx.fillStyle = label === 'N' ? '#ffd166' : '#e8edf5';
-    ctx.fillText(label, S.w / 2 + (d / 1.35) * (wdt / 2 - 16), y0 + 17);
+    ctx.fillText(label, cxStrip + (d / 1.35) * (wdt / 2 - 16), y0 + 17);
   }
   if (S.questTarget) {
     const bearing = Math.atan2(S.questTarget.y - S.hero.y, S.questTarget.x - S.hero.x);
     let d = bearing - heading;
     while (d > Math.PI) d -= TAU;
     while (d < -Math.PI) d += TAU;
-    const cx = S.w / 2 + Math.max(-1, Math.min(1, d / 1.35)) * (wdt / 2 - 16);
+    const cx = cxStrip + Math.max(-1, Math.min(1, d / 1.35)) * (wdt / 2 - 16);
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
     ctx.moveTo(cx, y0 + 4); ctx.lineTo(cx + 6, y0 + 12); ctx.lineTo(cx, y0 + 20); ctx.lineTo(cx - 6, y0 + 12);
@@ -50,6 +52,8 @@ function drawCompassStrip(ctx, S) {
 
 export function drawHud(ctx, S) {
   const { w, h } = S;
+  // Welcome/help is a modal: no HUD ghosting around or through it.
+  if (S.helpOpen) { drawHelpCard(ctx, S); return; }
   // Title + progress, top-left (compact)
   panel(ctx, 14, 14, 252, 62);
   ctx.textAlign = 'left';
@@ -84,12 +88,14 @@ export function drawHud(ctx, S) {
     ctx.fillStyle = '#fff'; ctx.fillText(S.toast, w / 2, h - 78);
   }
   drawMinimap(ctx, S);
-  if (S.helpOpen) drawHelpCard(ctx, S);
 }
 
 function drawHelpCard(ctx, S) {
   const { w, h } = S;
-  panel(ctx, w / 2 - 330, h / 2 - 216, 660, 432, 0.88);
+  // Dim the world and keep the card near-opaque so no label ghosts
+  // through it or peeks truncated past its edge.
+  ctx.fillStyle = 'rgba(8,14,24,0.72)'; ctx.fillRect(0, 0, w, h);
+  panel(ctx, w / 2 - 330, h / 2 - 216, 660, 432, 0.97);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.font = '800 30px system-ui';
   ctx.fillText('Welcome to Arunika Isles', w / 2, h / 2 - 162);
   ctx.fillStyle = '#e8edf5'; ctx.font = '500 18px system-ui';
@@ -153,22 +159,26 @@ function paintRoads(ctx, x0, y0, sc, width) {
   ctx.closePath(); ctx.stroke();
 }
 
-function paintRoute(ctx, S, x0, y0, sc, width) {
+function paintRoute(ctx, S, x0, y0, sc, width, diamond = 11) {
   if (!S.questTarget) return;
-  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = width; ctx.setLineDash([2, 8]); ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x0 + S.hero.x * sc, y0 + S.hero.y * sc);
-  ctx.lineTo(x0 + S.questTarget.x * sc, y0 + S.questTarget.y * sc);
-  ctx.stroke(); ctx.setLineDash([]);
+  // Dark underlay first so the dotted gold route stays readable over
+  // pale sand and zone tints, on the minimap as well as the full map.
+  for (const [col, wd] of [['rgba(58,38,0,0.85)', width + 2.2], ['#ffd166', width]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.setLineDash([2, 8]); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0 + S.hero.x * sc, y0 + S.hero.y * sc);
+    ctx.lineTo(x0 + S.questTarget.x * sc, y0 + S.questTarget.y * sc);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
   const qx = x0 + S.questTarget.x * sc, qy = y0 + S.questTarget.y * sc;
   ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(qx, qy - 11); ctx.lineTo(qx + 7, qy); ctx.lineTo(qx, qy + 11); ctx.lineTo(qx - 7, qy);
+  ctx.moveTo(qx, qy - diamond); ctx.lineTo(qx + diamond * 0.64, qy); ctx.lineTo(qx, qy + diamond); ctx.lineTo(qx - diamond * 0.64, qy);
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
 // Detailed minimap: zone tints, ring road and spokes, coloured district
-// dots (dim until discovered), vista stars, route and hero arrow.
+// dots (dim until discovered), vista ◎ marks, route and hero arrow.
 function drawMinimap(ctx, S) {
   const mw = 216, mh = 150, x0 = S.w - mw - 14, y0 = 14, sc = mw / WORLD.w;
   panel(ctx, x0 - 6, y0 - 6, mw + 12, mh + 12);
@@ -185,7 +195,7 @@ function drawMinimap(ctx, S) {
     if (S.vistas?.has(v.id)) continue;
     ctx.beginPath(); ctx.arc(x0 + v.x * sc, y0 + v.y * sc, 2.4, 0, TAU); ctx.fill();
   }
-  paintRoute(ctx, S, x0, y0, sc, 2.6);
+  paintRoute(ctx, S, x0, y0, sc, 3.1, 6.5);
   const hx = x0 + S.hero.x * sc, hy = y0 + S.hero.y * sc, ha = S.heading ?? -Math.PI / 2;
   ctx.fillStyle = '#d90429'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8;
   ctx.beginPath();
@@ -193,18 +203,20 @@ function drawMinimap(ctx, S) {
   ctx.lineTo(hx + Math.cos(ha + 2.5) * 6, hy + Math.sin(ha + 2.5) * 6);
   ctx.lineTo(hx + Math.cos(ha - 2.5) * 6, hy + Math.sin(ha - 2.5) * 6);
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'left';
-  ctx.fillText('N ↑', x0 + 5, y0 + 16);
+  ctx.fillStyle = 'rgba(14,20,32,0.82)';
+  ctx.beginPath(); ctx.roundRect(x0 + 4, y0 + 4, 40, 20, 6); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 14px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText('N ↑', x0 + 10, y0 + 19);
 }
 
 // Full island map: every district labelled, discovered ones checked,
-// vista points starred, route drawn, compass rose and legend.
+// vista points marked ◎, route drawn, compass rose and footer stats.
 export function drawFullMap(ctx, S) {
   const { w, h } = S;
   ctx.fillStyle = 'rgba(8,14,24,0.74)'; ctx.fillRect(0, 0, w, h);
   const mw = Math.min(w - 140, (h - 190) * (WORLD.w / WORLD.h)), mh = mw * (WORLD.h / WORLD.w);
   const x0 = (w - mw) / 2, y0 = (h - mh) / 2 + 22, sc = mw / WORLD.w;
-  panel(ctx, x0 - 18, y0 - 66, mw + 36, mh + 104, 0.9);
+  panel(ctx, x0 - 18, y0 - 66, mw + 36, mh + 104, 0.97);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffd166'; ctx.font = '800 29px system-ui';
   ctx.fillText('ARUNIKA ISLES — ISLAND MAP', w / 2, y0 - 26);
   paintIslandBase(ctx, x0, y0, sc);

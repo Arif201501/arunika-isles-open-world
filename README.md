@@ -51,11 +51,11 @@ request, works offline.
 
 Real renders of staged gameplay states (`shots.json` lists the queries):
 Old Town Plaza discovered at quest 3/8 with hero, jeep, clock tower,
-Market Row and windmill in frame; driving the harbour coastal road at
+Market Row and windmill in frame; driving the harbour road at
 quest 2/8 past the lighthouse; the Volcano Shrine at quest 6/8 with
 observatory, snow peak and offshore islets; and the full island map
 open at quest 5/8 with discovered districts checked, vista points
-starred and the route drawn.
+marked ◎ and the route drawn.
 
 ## Run it
 

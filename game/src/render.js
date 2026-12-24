@@ -54,7 +54,9 @@ export function drawScene(ctx, S) {
   if (vis(S.boat.x, S.boat.y)) objs.push({ y: S.boat.y, f: () => drawBoat(ctx, S.boat, t) });
   if (S.mode === 'foot') objs.push({ y: S.hero.y, f: () => drawPerson(ctx, S.hero.x, S.hero.y - S.hero.z, 0.02, t * 2, null, S, true) });
   objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
-  for (const p of PLACES) if (vis(p.x, p.y, 380)) drawPlaceLabel(ctx, p, S);
+  // No place labels under the map or Welcome card: a half-hidden label
+  // peeking past a panel edge reads as a defect, not depth.
+  if (!S.mapOpen && !S.helpOpen) for (const p of PLACES) if (vis(p.x, p.y, 380)) drawPlaceLabel(ctx, p, S);
   if (S.nearNpc && vis(S.nearNpc.x, S.nearNpc.y)) drawSpeech(ctx, S.nearNpc);
   drawQuestBeacon(ctx, S);
   drawGullsAndCloudShadows(ctx, S, vis);
@@ -70,8 +72,9 @@ export function drawScene(ctx, S) {
   const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.72);
   vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(10,18,30,0.20)');
   ctx.fillStyle = vig; ctx.fillRect(0, 0, w, h);
-  drawHud(ctx, S);
-  if (S.mapOpen) drawFullMap(ctx, S);
+  // The full map replaces the HUD outright: drawing both left the quest
+  // card, tracker and minimap ghosting behind the map panel.
+  if (S.mapOpen) drawFullMap(ctx, S); else drawHud(ctx, S);
 }
 
 // Wobbled coastline: the same harmonic wobble the minimap uses, so the
@@ -672,14 +675,17 @@ function drawPlaceLabel(ctx, p, S) {
   const tw = ctx.measureText(label).width + 18;
   // Suppress labels clipped by the frame or hidden under a HUD panel:
   // a half-readable label is worse than none.
-  const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + 46 - S.cam.y) * S.zoom;
+  // Plaza and volcano labels sit lower so they clear the fountain basin
+  // and the shrine gate instead of covering them.
+  const dy = p.id === 'plaza' ? 118 : p.id === 'volcano' ? 100 : 46;
+  const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + dy - S.cam.y) * S.zoom;
   const hw = (tw / 2) * S.zoom, hh = 26 * S.zoom;
   if (sx - hw < 6 || sx + hw > S.w - 6 || sy < 6 || sy + hh > S.h - 6) return;
-  const hud = [[8, 8, 272, 78], [S.w / 2 - 246, 8, 492, 104], [S.w - 240, 8, 232, 172], [8, S.h - 60, 468, 52], [S.w - 280, S.h - 60, 268, 52]];
+  const hud = [[8, 8, 320, 116], [S.w / 2 - 246, 8, 492, 84], [S.w - 240, 8, 232, 172], [8, S.h - 60, 468, 52], [S.w - 280, S.h - 60, 268, 52]];
   if (hud.some(([hx, hy, hw2, hh2]) => sx + hw > hx && sx - hw < hx + hw2 && sy + hh > hy && sy < hy + hh2)) return;
   ctx.fillStyle = 'rgba(20,26,38,0.72)';
-  ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + 46, tw, 26, 8); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y + 64);
+  ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + dy, tw, 26, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y + dy + 18);
 }
 
 function drawSpeech(ctx, npc) {

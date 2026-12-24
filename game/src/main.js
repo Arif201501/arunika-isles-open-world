@@ -101,23 +101,36 @@ function stage(name) {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
     know(['plaza', 'harbor', 'beach', 'forest', 'market', 'farm', 'castle'], ['vista-beach', 'vista-castle']);
-    S.hero.x = 1248; S.hero.y = 942; S.jeep.x = 1148; S.jeep.y = 906; S.jeep.ang = 0.06;
+    // Hero on the cobbles in front of (not inside) the fountain basin,
+    // jeep fully visible on open cobbles east of it, townsfolk clear of
+    // the clock tower instead of half-hidden behind it.
+    S.hero.x = 1225; S.hero.y = 1010; S.jeep.x = 1190; S.jeep.y = 858; S.jeep.ang = -0.12;
+    NPCS[0].x = 1195; NPCS[0].y = 1018; NPCS[8].x = 1472; NPCS[8].y = 1018;
     S.heading = -0.35;
-    S.cam.x = 1402; S.cam.y = 874; S.zoom = 0.82; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
+    S.cam.x = 1380; S.cam.y = 900; S.zoom = 0.82; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('⌂ Old Town Plaza discovered · 7/12 districts', 999);
   } else if (name === 'harbor') {
     setQuest(1); S.shardsGot = 3;
     SHARDS.slice(0, 3).forEach((s) => (s.taken = true));
     know(['plaza', 'forest', 'beach'], ['vista-beach']);
-    S.mode = 'jeep'; S.speed = 240; S.jeep.x = 872; S.jeep.y = 1326; S.jeep.ang = 0.52;
-    S.hero.x = S.jeep.x; S.hero.y = S.jeep.y; S.heading = 0.52;
-    S.cam.x = 1002; S.cam.y = 1458; S.zoom = 0.76; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
-    toast('Driving the coastal road — E to hop out', 999);
+    // Jeep on the harbour road itself (the plaza→harbour spoke), nose
+    // toward the lighthouse, so the dotted route runs along the road.
+    // Camera high enough that the sea is a strip, not half the frame,
+    // and the sailboat parked fully out of frame (no cut-off fragment).
+    S.mode = 'jeep'; S.speed = 240; S.jeep.x = 1226; S.jeep.y = 1268; S.jeep.ang = 1.76;
+    S.hero.x = S.jeep.x; S.hero.y = S.jeep.y; S.heading = 1.76;
+    S.boat.x = 1850; S.boat.y = 1850;
+    NPCS[10].x = 1245; NPCS[10].y = 1585; NPCS[15].x = 965; NPCS[15].y = 1598;
+    S.cam.x = 1240; S.cam.y = 1385; S.zoom = 0.92; S.dayT = 0.42; S.t = 20.2; S.clock = '10:05';
+    toast('Driving the harbour road — E to hop out', 999);
   } else if (name === 'volcano') {
     setQuest(5); S.shardsGot = 14;
     SHARDS.slice(0, 14).forEach((s) => (s.taken = true));
     know(['plaza', 'harbor', 'market', 'farm', 'windmill', 'forest', 'beach', 'castle', 'snow'], ['vista-beach', 'vista-castle', 'vista-windmill']);
-    S.hero.x = 1888; S.hero.y = 632; S.jeep.x = 1788; S.jeep.y = 692; S.jeep.ang = 0.9;
+    // Jeep parked near-level at the shrine foot (a steep diagonal read
+    // as overturned); shrine townsfolk beside the gate, not in the slope.
+    S.hero.x = 1888; S.hero.y = 632; S.jeep.x = 1805; S.jeep.y = 700; S.jeep.ang = 0.12;
+    NPCS[6].x = 1895; NPCS[6].y = 548; NPCS[14].x = 2028; NPCS[14].y = 558;
     S.heading = -0.9;
     S.cam.x = 1952; S.cam.y = 468; S.zoom = 0.8; S.dayT = 0.55; S.t = 30.7; S.clock = '13:12';
     toast('Volcano Shrine — Quest 6 of 8', 999);
