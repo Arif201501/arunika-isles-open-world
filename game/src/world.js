@@ -130,7 +130,7 @@ for (let i = 0; i < 16; i++) {
 // Traffic on the ring road.
 export const CARS = [];
 for (let i = 0; i < 7; i++) {
-  CARS.push({ t: i / 7 + 0.035, speed: 0.0085 + rng() * 0.004, color: ROOFS[i % ROOFS.length], dir: i % 2 ? 1 : -1 });
+  CARS.push({ t: i / 7 + 0.11, speed: 0.0085 + rng() * 0.004, color: ROOFS[i % ROOFS.length], dir: i % 2 ? 1 : -1 });
 }
 export function ringPoint(t) {
   const n = RING.length, f = ((t % 1) + 1) % 1 * n, i = Math.floor(f), j = (i + 1) % n, k = f - i;
