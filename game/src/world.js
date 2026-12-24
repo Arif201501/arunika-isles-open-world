@@ -149,6 +149,66 @@ export const QUESTS = [
   { at: 'castle', title: 'Ring the castle bell', text: 'Finish at Castle Hill: ring the bell and become an islander.' },
 ];
 
+// Vista points: six scenic overlooks off the quest route. Standing at
+// one "collects" the view — a discovery system beside shards and quests.
+export const VISTAS = [
+  { id: 'vista-castle', name: 'Castle Overlook', x: 860, y: 560 },
+  { id: 'vista-snow', name: 'Summit View', x: 1420, y: 380 },
+  { id: 'vista-cave', name: 'Crystal Outlook', x: 2050, y: 760 },
+  { id: 'vista-beach', name: 'Sunset Point', x: 760, y: 1500 },
+  { id: 'vista-windmill', name: 'Sail Hill', x: 1960, y: 1120 },
+  { id: 'vista-forest', name: 'Pinewatch', x: 430, y: 660 },
+];
+
+// Street props that make districts feel lived-in: lamps along the ring
+// road, crates and barrels at the harbour and market, signposts where
+// spokes meet the ring, flower beds and rocks scattered on the meadow.
+export const PROPS = [];
+for (let i = 0; i < 28; i++) {
+  const p = ringPoint(i / 28);
+  PROPS.push({ kind: 'lamp', x: p.x + 26, y: p.y + 18, hue: rng() });
+}
+for (const [cx, cy, n] of [[1180, 1440, 14], [1620, 940, 12], [1300, 1010, 8], [1780, 1420, 8]]) {
+  for (let i = 0; i < n; i++) {
+    PROPS.push({
+      kind: rng() > 0.45 ? 'crate' : 'barrel',
+      x: cx + (rng() - 0.5) * 330, y: cy + (rng() - 0.5) * 150, hue: rng(),
+    });
+  }
+}
+for (const p of PLACES) {
+  PROPS.push({ kind: 'signpost', x: p.x + 118, y: p.y + 74, hue: rng(), label: p.name });
+}
+for (let i = 0; i < 260; i++) {
+  const x = 160 + rng() * (WORLD.w - 320), y = 140 + rng() * (WORLD.h - 280);
+  if (islandDist(x, y) > 0.94) continue;
+  if (PLACES.some((p) => Math.hypot(x - p.x, y - p.y) < 105)) continue;
+  PROPS.push({ kind: rng() > 0.42 ? 'flowers' : 'rock', x, y, hue: rng() });
+}
+// Farm fences and beach towels, placed by hand where they belong.
+for (let i = 0; i < 9; i++) PROPS.push({ kind: 'fence', x: 1620 + i * 42, y: 1470, hue: rng() });
+for (let i = 0; i < 7; i++) PROPS.push({ kind: 'fence', x: 1620, y: 1230 + i * 40, hue: rng() });
+for (let i = 0; i < 6; i++) PROPS.push({ kind: 'towel', x: 790 + i * 58, y: 1618 + (i % 2) * 26, hue: rng() });
+
+// Grazing sheep at the farm, ducks at the beach, cats in the plaza:
+// small animated life that rewards noticing the world.
+export const ANIMALS = [];
+for (let i = 0; i < 7; i++) ANIMALS.push({ kind: 'sheep', x: 1660 + rng() * 260, y: 1400 + rng() * 90, hue: rng(), phase: rng() * 6.28 });
+for (let i = 0; i < 5; i++) ANIMALS.push({ kind: 'duck', x: 830 + rng() * 190, y: 1640 + rng() * 40, hue: rng(), phase: rng() * 6.28 });
+for (let i = 0; i < 4; i++) ANIMALS.push({ kind: 'cat', x: 1210 + rng() * 200, y: 950 + rng() * 90, hue: rng(), phase: rng() * 6.28 });
+
+// Offshore islets and passing sailboats give the sea a horizon.
+export const ISLETS = [
+  { x: 300, y: 300, r: 92, palms: 3 }, { x: 2350, y: 240, r: 74, palms: 2 },
+  { x: 2480, y: 1420, r: 104, palms: 4 }, { x: 210, y: 1330, r: 66, palms: 2 },
+  { x: 1500, y: 90, r: 58, palms: 1 },
+];
+export const SAILBOATS = [
+  { cx: 620, cy: 1660, rx: 300, ry: 60, speed: 0.05, phase: 0.4, hue: 0.1 },
+  { cx: 2150, cy: 300, rx: 260, ry: 70, speed: -0.04, phase: 2.2, hue: 0.55 },
+  { cx: 360, cy: 760, rx: 90, ry: 330, speed: 0.035, phase: 4.0, hue: 0.8 },
+];
+
 // Terrain colour for a ground tile, by zone.
 export function groundColor(x, y) {
   const d = islandDist(x, y);
