@@ -81,7 +81,7 @@ function stage(name) {
   if (name === 'cover') {
     setQuest(2); S.shardsGot = 7;
     SHARDS.slice(0, 7).forEach((s) => (s.taken = true));
-    S.hero.x = 1252; S.hero.y = 992; S.jeep.x = 1386; S.jeep.y = 1006; S.jeep.ang = -0.15;
+    S.hero.x = 1178; S.hero.y = 1012; S.jeep.x = 1292; S.jeep.y = 1048; S.jeep.ang = -0.15;
     S.cam.x = 1220; S.cam.y = 875; S.zoom = 0.8; S.dayT = 0.34; S.t = 12.4; S.clock = '08:10';
     toast('Old Town Plaza — Quest 3 of 8', 999);
   } else if (name === 'harbor') {

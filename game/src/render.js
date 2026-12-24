@@ -92,7 +92,7 @@ export function drawScene(ctx, S) {
   if (vis(S.boat.x, S.boat.y)) objs.push({ y: S.boat.y, f: () => drawBoat(ctx, S.boat, t) });
   if (S.mode === 'foot') objs.push({ y: S.hero.y, f: () => drawPerson(ctx, S.hero.x, S.hero.y - S.hero.z, 0.02, t * 2, null, S, true) });
   objs.sort((a, b) => a.y - b.y).forEach((o) => o.f());
-  for (const p of PLACES) if (vis(p.x, p.y, 340)) drawPlaceLabel(ctx, p);
+  for (const p of PLACES) if (vis(p.x, p.y, 340)) drawPlaceLabel(ctx, p, S);
   if (S.nearNpc && vis(S.nearNpc.x, S.nearNpc.y)) drawSpeech(ctx, S.nearNpc);
 
   // Quest marker beacon
@@ -271,9 +271,16 @@ function drawBoat(ctx, b, t) {
   ctx.restore();
 }
 
-function drawPlaceLabel(ctx, p) {
+function drawPlaceLabel(ctx, p, S) {
   ctx.font = '700 19px system-ui'; ctx.textAlign = 'center';
   const tw = ctx.measureText(p.name).width + 20;
+  // Suppress labels that would be clipped by the frame edge or hidden
+  // under a HUD panel: a half-readable label is worse than none.
+  const sx = S.w / 2 + (p.x - S.cam.x) * S.zoom, sy = S.h / 2 + (p.y + 44 - S.cam.y) * S.zoom;
+  const hw = (tw / 2) * S.zoom, hh = 27 * S.zoom;
+  if (sx - hw < 6 || sx + hw > S.w - 6 || sy < 6 || sy + hh > S.h - 6) return;
+  const hud = [[8, 8, 354, 116], [S.w / 2 - 273, 8, 546, 116], [S.w - 264, 8, 256, 192], [8, S.h - 116, 494, 108]];
+  if (hud.some(([hx, hy, hw2, hh2]) => sx + hw > hx && sx - hw < hx + hw2 && sy + hh > hy && sy < hy + hh2)) return;
   ctx.fillStyle = 'rgba(20,26,38,0.72)';
   ctx.beginPath(); ctx.roundRect(p.x - tw / 2, p.y + 44, tw, 27, 8); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 63);
